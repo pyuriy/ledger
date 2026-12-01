@@ -48,7 +48,7 @@ Internet belongs under Utilities. It is not its own category.
 
 Entries and the goal are saved in the browser that opens the site, under the storage name `ledger-budget-v1`.
 
-When Ledger is running in Docker, that browser copy is also written to `/data/ledger.json` inside the container. A volume keeps that file when the container is replaced. The next browser that opens the site loads the file from the volume. Rocky Linux hosting has no volume: entries stay in the browser only, and nothing is sent to that host.
+When Ledger is running in Docker, that browser copy is also written to `data/ledger.json` in the folder where you started it. The container sees that folder as `/data`. Another browser on the same site reads the same file. Rocky Linux hosting without Docker has no such folder: entries stay in the browser only, and nothing is sent to that host.
 
 The Docker file is still plain text, but it does not repeat a name for every field. A current file looks like this:
 
@@ -58,50 +58,40 @@ The Docker file is still plain text, but it does not repeat a name for every fie
 
 `goal` is the name, then the target in cents. Each item is id, `i` for income or `e` for expense, amount in cents, category, then `YYYY-MM-DD`. A note is added at the end only when there is one. An older file that still says `transactions` is read and rewritten in this form the next time the site loads it. The file holds up to 50,000 entries, which is decades at 100 a month.
 
-They remain after a refresh or after you close the tab. Clearing that browser's site data on a Rocky host, or opening Ledger in another browser there, starts from an empty ledger. In Docker, another browser on the same site sees the entries stored in the volume. Removing the container does not remove a named volume. Deleting the volume, or running `docker compose down -v`, does.
+They remain after a refresh or after you close the tab. Clearing that browser's site data on a Rocky host, or opening Ledger in another browser there, starts from an empty ledger. In Docker, another browser on the same site sees `data/ledger.json`. Removing the container does not remove that folder. Deleting `data/ledger.json` does.
 
 Amounts are stored in cents so totals stay exact. Anyone who can open the Docker site can read and change the saved ledger. There is still no account.
 
 ## Run with Docker
 
-These commands work with Docker Desktop and with Docker Engine. The container serves the pages and writes the ledger to `/data/ledger.json`. Your computer uses port 8080. The process inside the container uses port 80. The first build downloads the Node.js image, so the machine needs internet.
-
-Mount a volume on `/data`. Without that mount, the file lives only inside the container and is deleted with it.
+These commands work with Docker Desktop and with Docker Engine. The container serves the pages and writes the ledger to `data/ledger.json` next to the clone. Your computer uses port 8080. The process inside the container uses port 80. The first build downloads the Node.js image, so the machine needs internet.
 
 On Docker Desktop, start the app first and wait until the whale icon is steady. On Windows, use PowerShell. On Mac or Linux, use a terminal.
 
 ### Build and run
 
-Named volume, kept by Docker until you delete it:
-
 ```bash
 git clone https://github.com/pyuriy/ledger.git
 cd ledger
-docker build -t ledger .
-docker volume create ledger-data
-docker run -d --name ledger -p 8080:80 -v ledger-data:/data ledger
-```
-
-Open [http://localhost:8080](http://localhost:8080). The first visit writes the sample month into the volume. Later visits, including from another browser on this computer, read that file.
-
-A folder on the host, if you want to see the file yourself:
-
-```bash
 mkdir -p data
+docker build -t ledger .
 docker run -d --name ledger -p 8080:80 -v "$(pwd)/data:/data" ledger
 ```
 
-The ledger is then `data/ledger.json` next to the clone. On Windows PowerShell, use `-v "${PWD}/data:/data"`. On a host with SELinux, add `:Z`, as in `-v "$(pwd)/data:/data:Z"`.
+Open [http://localhost:8080](http://localhost:8080). The first visit writes the sample month into `data/ledger.json`. Open that file in any text editor. Later visits, including from another browser on this computer, read the same file.
 
-The same start, using Compose. `compose.yaml` already mounts the named volume `ledger-data`:
+On Windows PowerShell, use `-v "${PWD}/data:/data"`. On a host with SELinux, add `:Z`, as in `-v "$(pwd)/data:/data:Z"`.
+
+The same folder, using Compose. `compose.yaml` mounts `./data` on `/data`:
 
 ```bash
+mkdir -p data
 docker compose up --build -d
 ```
 
 ### Stop, start, and remove
 
-Stop the container without deleting it or the volume:
+Stop the container. The `data` folder stays.
 
 ```bash
 docker stop ledger
@@ -113,34 +103,22 @@ Start that same container again:
 docker start ledger
 ```
 
-Stop it and delete the container. The named volume stays, and so do the entries.
+Stop it and delete the container. `data/ledger.json` stays.
 
 ```bash
 docker rm -f ledger
 ```
 
-Run a new container on the same data:
+Run a new container on the same folder:
 
 ```bash
-docker run -d --name ledger -p 8080:80 -v ledger-data:/data ledger
+docker run -d --name ledger -p 8080:80 -v "$(pwd)/data:/data" ledger
 ```
 
-With Compose, stop and remove the container but keep the volume:
+With Compose, stop and remove the container. The `data` folder stays:
 
 ```bash
 docker compose down
-```
-
-This also deletes the volume. Entries in `ledger-data` are then gone:
-
-```bash
-docker compose down -v
-```
-
-Remove a named volume yourself only when you mean to wipe the ledger:
-
-```bash
-docker volume rm ledger-data
 ```
 
 ### Run it again after a change
@@ -149,15 +127,26 @@ docker volume rm ledger-data
 git pull
 docker rm -f ledger
 docker build -t ledger .
-docker run -d --name ledger -p 8080:80 -v ledger-data:/data ledger
+docker run -d --name ledger -p 8080:80 -v "$(pwd)/data:/data" ledger
 ```
 
-Or, with Compose. This rebuilds the container and keeps `ledger-data`:
+Or, with Compose:
 
 ```bash
 git pull
 docker compose up --build -d
 ```
+
+### If you already used the named volume
+
+Older instructions stored the file in a Docker volume named `ledger_ledger-data`, which does not appear as a normal folder. Copy it into `data` once:
+
+```bash
+mkdir -p data
+docker run --rm -v ledger_ledger-data:/from -v "$(pwd)/data:/to" alpine cp -a /from/. /to/
+```
+
+Then start Ledger with the `data` folder, as above. If `docker volume ls` does not list `ledger_ledger-data`, there is nothing to copy.
 
 ### If the page does not open
 
@@ -166,11 +155,11 @@ docker ps
 docker logs ledger
 ```
 
-`ledger` should be listed, with `0.0.0.0:8080->80/tcp`. If another program already uses 8080, map a free port on the left. This example uses 8090 and the same volume:
+`ledger` should be listed, with `0.0.0.0:8080->80/tcp`. If another program already uses 8080, map a free port on the left and keep the same folder. This example uses 8090:
 
 ```bash
 docker rm -f ledger
-docker run -d --name ledger -p 8090:80 -v ledger-data:/data ledger
+docker run -d --name ledger -p 8090:80 -v "$(pwd)/data:/data" ledger
 ```
 
 Then open [http://localhost:8090](http://localhost:8090). With Compose, change the left side of `"8080:80"` in `compose.yaml` and run `docker compose up -d` again.
@@ -303,7 +292,7 @@ Then open `http://<host>:8080/`. This is a development server. It is not the ins
 | `src/styles.css` | Layout and colours |
 | `public/favicon.svg` | Tab icon |
 | `Dockerfile` | Builds the image and keeps `/data` as a volume |
-| `compose.yaml` | Docker Compose service on port 8080, volume `ledger-data` |
+| `compose.yaml` | Docker Compose service on port 8080, folder `data` |
 | `server/index.mjs` | Serves the site and writes `/data/ledger.json` |
 | `server/format.mjs` | Compact JSON for the ledger file |
 | `src/lib/budget/file.ts` | Reads that file back into the page |
