@@ -4,4 +4,9 @@ services:
     image: ledger
     ports:
       - "8080:80"
+    volumes:
+      - ledger-data:/data
     restart: unless-stopped
+
+volumes:
+  ledger-data:
