@@ -1,5 +1,5 @@
 import { findCategory } from "./types";
-import type { Kind, Transaction } from "./types";
+import type { Kind, SavedCategory, Transaction } from "./types";
 
 export type Slice = {
   id: string;
@@ -22,7 +22,7 @@ export function totals(transactions: Transaction[]): { income: number; expense: 
   return { income, expense, remaining: income - expense };
 }
 
-export function breakdown(transactions: Transaction[], kind: Kind): Slice[] {
+export function breakdown(transactions: Transaction[], kind: Kind, expense: SavedCategory[]): Slice[] {
   const sums = new Map<string, number>();
   for (const tx of transactions) {
     if (tx.kind !== kind) continue;
@@ -30,7 +30,7 @@ export function breakdown(transactions: Transaction[], kind: Kind): Slice[] {
   }
   return [...sums.entries()]
     .map(([id, cents]) => {
-      const category = findCategory(kind, id);
+      const category = findCategory(kind, id, expense);
       return { id, cents, label: category.label, color: category.color };
     })
     .sort((a, b) => b.cents - a.cents || a.label.localeCompare(b.label));

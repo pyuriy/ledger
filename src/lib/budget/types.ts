@@ -8,6 +8,7 @@ import {
   PenLine,
   PiggyBank,
   ShoppingBasket,
+  Tag,
   Utensils,
   Zap,
 } from "lucide-react";
@@ -37,6 +38,11 @@ export type Goal = {
   targetCents: number;
 };
 
+export type SavedCategory = {
+  id: string;
+  label: string;
+};
+
 export type Category = {
   id: string;
   label: string;
@@ -44,15 +50,25 @@ export type Category = {
   icon: LucideIcon;
 };
 
-export const EXPENSE_CATEGORIES: Category[] = [
-  { id: "housing", label: "Housing", color: "var(--color-cat-1)", icon: House },
-  { id: "groceries", label: "Groceries", color: "var(--color-cat-2)", icon: ShoppingBasket },
-  { id: "transport", label: "Transport", color: "var(--color-cat-3)", icon: Bus },
-  { id: "dining", label: "Dining", color: "var(--color-cat-4)", icon: Utensils },
-  { id: "utilities", label: "Utilities", color: "var(--color-cat-5)", icon: Zap },
-  { id: "health", label: "Health", color: "var(--color-cat-6)", icon: HeartPulse },
-  { id: "other", label: "Other", color: "var(--color-cat-7)", icon: Ellipsis },
+export const DEFAULT_EXPENSE_CATEGORIES: SavedCategory[] = [
+  { id: "housing", label: "Housing" },
+  { id: "groceries", label: "Groceries" },
+  { id: "transport", label: "Transport" },
+  { id: "dining", label: "Dining" },
+  { id: "utilities", label: "Utilities" },
+  { id: "health", label: "Health" },
+  { id: "other", label: "Other" },
 ];
+
+const EXPENSE_ICONS: Record<string, LucideIcon> = {
+  housing: House,
+  groceries: ShoppingBasket,
+  transport: Bus,
+  dining: Utensils,
+  utilities: Zap,
+  health: HeartPulse,
+  other: Ellipsis,
+};
 
 export const INCOME_CATEGORIES: Category[] = [
   { id: "salary", label: "Salary", color: "var(--color-pine)", icon: Briefcase },
@@ -60,11 +76,29 @@ export const INCOME_CATEGORIES: Category[] = [
   { id: "other", label: "Other", color: "var(--color-cat-5)", icon: PiggyBank },
 ];
 
-export function categoriesFor(kind: Kind): Category[] {
-  return kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+export function decorateExpense(saved: SavedCategory, index: number): Category {
+  return {
+    id: saved.id,
+    label: saved.label,
+    color: `var(--color-cat-${(index % 7) + 1})`,
+    icon: EXPENSE_ICONS[saved.id] ?? Tag,
+  };
 }
 
-export function findCategory(kind: Kind, id: string): Category {
-  const list = categoriesFor(kind);
-  return list.find((category) => category.id === id) ?? list[list.length - 1];
+export function categoriesFor(kind: Kind, expense: SavedCategory[]): Category[] {
+  if (kind === "income") return INCOME_CATEGORIES;
+  const list = expense.length > 0 ? expense : DEFAULT_EXPENSE_CATEGORIES;
+  return list.map(decorateExpense);
+}
+
+export function findCategory(kind: Kind, id: string, expense: SavedCategory[]): Category {
+  const list = categoriesFor(kind, expense);
+  return (
+    list.find((category) => category.id === id) ?? {
+      id,
+      label: id,
+      color: "var(--color-cat-7)",
+      icon: Tag,
+    }
+  );
 }

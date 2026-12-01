@@ -57,10 +57,54 @@ function readTx(raw, fallbackStamp) {
   return { id, kind, amountCents, category, note, date, createdAt: stamp };
 }
 
+const DEFAULT_CATS = [
+  ["housing", "Housing"],
+  ["groceries", "Groceries"],
+  ["transport", "Transport"],
+  ["dining", "Dining"],
+  ["utilities", "Utilities"],
+  ["health", "Health"],
+  ["other", "Other"],
+];
+
+function defaultCategories() {
+  return DEFAULT_CATS.map(([id, label]) => ({ id, label }));
+}
+
+function readCategories(cats) {
+  if (cats == null) return defaultCategories();
+  if (!Array.isArray(cats) || cats.length === 0 || cats.length > 24) return null;
+  const seen = new Set();
+  const list = [];
+  for (const row of cats) {
+    let id;
+    let label;
+    if (Array.isArray(row)) {
+      id = row[0];
+      label = row[1];
+    } else if (row && typeof row === "object") {
+      id = row.id;
+      label = row.label;
+    } else {
+      return null;
+    }
+    if (typeof id !== "string" || id.length === 0 || id.length > 40) return null;
+    if (typeof label !== "string") return null;
+    const name = label.trim().slice(0, 40);
+    if (!name || seen.has(id)) return null;
+    seen.add(id);
+    list.push({ id, label: name });
+  }
+  if (!seen.has("other")) list.push({ id: "other", label: "Other" });
+  return list;
+}
+
 export function fromAny(payload) {
   if (!payload || typeof payload !== "object") return null;
   const goal = readGoal(payload.goal);
   if (!goal) return null;
+  const expenseCategories = readCategories(payload.v === 1 ? payload.cats : undefined);
+  if (!expenseCategories) return null;
   const rows = payload.v === 1 ? payload.items : payload.transactions;
   if (!Array.isArray(rows) || rows.length > MAX_ITEMS) return null;
   const transactions = [];
@@ -69,7 +113,7 @@ export function fromAny(payload) {
     if (!tx) return null;
     transactions.push(tx);
   }
-  return { transactions, goal };
+  return { transactions, goal, expenseCategories };
 }
 
 export function toFile(data) {
@@ -80,5 +124,11 @@ export function toFile(data) {
       if (tx.note) row.push(tx.note);
       return row;
     });
-  return { v: 1, goal: [data.goal.name, data.goal.targetCents], items };
+  const file = { v: 1, goal: [data.goal.name, data.goal.targetCents], items };
+  const categories = data.expenseCategories ?? defaultCategories();
+  const unchanged =
+    categories.length === DEFAULT_CATS.length &&
+    categories.every((item, index) => item.id === DEFAULT_CATS[index][0] && item.label === DEFAULT_CATS[index][1]);
+  if (!unchanged) file.cats = categories.map((item) => [item.id, item.label]);
+  return file;
 }

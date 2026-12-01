@@ -37,10 +37,7 @@ The bar compares this month's remaining balance with that target. It is not a ru
 
 ### Categories
 
-| Kind | Categories |
-| --- | --- |
-| Expense | Housing, Groceries, Transport, Dining, Utilities, Health, Other |
-| Income | Salary, Freelance, Other |
+Expense categories start as Housing, Groceries, Transport, Dining, Utilities, Health, and Other. **Categories**, on the Spending card, adds a name or removes one that has no entries. Other cannot be removed. Income stays Salary, Freelance, and Other.
 
 Internet belongs under Utilities. It is not its own category.
 
@@ -56,7 +53,7 @@ The Docker file is still plain text, but it does not repeat a name for every fie
 {"v":1,"goal":["Emergency fund",280000],"items":[["seed-pay","i",384000,"salary","2026-12-01","Paycheque"]]}
 ```
 
-`goal` is the name, then the target in cents. Each item is id, `i` for income or `e` for expense, amount in cents, category, then `YYYY-MM-DD`. A note is added at the end only when there is one. An older file that still says `transactions` is read and rewritten in this form the next time the site loads it. The file holds up to 50,000 entries, which is decades at 100 a month.
+`goal` is the name, then the target in cents. Each item is id, `i` for income or `e` for expense, amount in cents, category, then `YYYY-MM-DD`. A note is added at the end only when there is one. If you add or remove a spending category, the file also stores `cats`, a list of `[id, name]`. The original seven categories are left out. An older file that still says `transactions` is read and rewritten in this form the next time the site loads it. The file holds up to 50,000 entries, which is decades at 100 a month.
 
 They remain after a refresh or after you close the tab. Clearing that browser's site data on a Rocky host, or opening Ledger in another browser there, starts from an empty ledger. In Docker, another browser on the same site sees `data/ledger.json`. Removing the container does not remove that folder. Deleting `data/ledger.json` does.
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast, Toaster } from "sonner";
+import { CategoryDialog } from "@/components/budget/category-dialog";
 import { SpendingChart } from "@/components/budget/spending-chart";
 import { TransactionDialog } from "@/components/budget/transaction-dialog";
 import { breakdown, inMonth, totals } from "@/lib/budget/calc";
@@ -71,12 +72,14 @@ export function LedgerApp() {
   const restoreTransaction = useBudget((state) => state.restoreTransaction);
   const setGoal = useBudget((state) => state.setGoal);
   const clearMonth = useBudget((state) => state.clearMonth);
+  const expenseCategories = useBudget((state) => state.expenseCategories);
 
   const [month, setMonth] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [editingGoal, setEditingGoal] = useState(false);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [goalName, setGoalName] = useState(goal.name);
   const [goalAmount, setGoalAmount] = useState(centsToInput(goal.targetCents));
   const [goalError, setGoalError] = useState("");
@@ -90,15 +93,29 @@ export function LedgerApp() {
       const remote = await fetchLedger();
       if (!alive) return;
       if (remote) {
-        useBudget.setState({ transactions: remote.transactions, goal: remote.goal });
+        useBudget.setState({
+          transactions: remote.transactions,
+          goal: remote.goal,
+          expenseCategories: remote.expenseCategories,
+        });
       } else if (remote === null) {
-        const { transactions, goal } = useBudget.getState();
-        queueSave({ transactions, goal });
+        const { transactions, goal, expenseCategories } = useBudget.getState();
+        queueSave({ transactions, goal, expenseCategories });
       }
       if (remote !== undefined) {
         stop = useBudget.subscribe((state, prev) => {
-          if (state.transactions === prev.transactions && state.goal === prev.goal) return;
-          queueSave({ transactions: state.transactions, goal: state.goal });
+          if (
+            state.transactions === prev.transactions &&
+            state.goal === prev.goal &&
+            state.expenseCategories === prev.expenseCategories
+          ) {
+            return;
+          }
+          queueSave({
+            transactions: state.transactions,
+            goal: state.goal,
+            expenseCategories: state.expenseCategories,
+          });
         });
       }
       if (!alive) return;
@@ -116,8 +133,8 @@ export function LedgerApp() {
     [transactions, month],
   );
   const { income, expense, remaining } = useMemo(() => totals(monthTx), [monthTx]);
-  const spending = useMemo(() => breakdown(monthTx, "expense"), [monthTx]);
-  const incomeSlices = useMemo(() => breakdown(monthTx, "income"), [monthTx]);
+  const spending = useMemo(() => breakdown(monthTx, "expense", expenseCategories), [monthTx, expenseCategories]);
+  const incomeSlices = useMemo(() => breakdown(monthTx, "income", expenseCategories), [monthTx, expenseCategories]);
   const filtered = monthTx.filter((tx) => (filter === "all" ? true : tx.kind === filter));
   const groups = groupByDate(filtered);
   const isSample = monthTx.length > 0 && monthTx.every((tx) => tx.id.startsWith("seed-"));
@@ -155,7 +172,7 @@ export function LedgerApp() {
   function deleteEntry(tx: Transaction) {
     const removed = removeTransaction(tx.id);
     if (!removed) return;
-    const title = removed.note.trim() || findCategory(removed.kind, removed.category).label;
+    const title = removed.note.trim() || findCategory(removed.kind, removed.category, expenseCategories).label;
     toast(`Removed ${title}`, {
       action: {
         label: "Undo",
@@ -294,9 +311,14 @@ export function LedgerApp() {
 
         <div className="split mt-5">
           <section className="card" aria-labelledby="spending-heading">
-            <h2 id="spending-heading" className="text-lg font-semibold">
-              Spending
-            </h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="spending-heading" className="text-lg font-semibold">
+                Spending
+              </h2>
+              <button type="button" className="link-btn -mr-1 text-sm text-ink" onClick={() => setCategoriesOpen(true)}>
+                Categories
+              </button>
+            </div>
             <div className="mt-4">
               <SpendingChart slices={spending} total={expense} />
             </div>
@@ -453,7 +475,7 @@ export function LedgerApp() {
                   <h3 className="text-xs font-semibold text-muted">{formatDay(group.date)}</h3>
                   <ul>
                     {group.items.map((tx) => {
-                      const category = findCategory(tx.kind, tx.category);
+                      const category = findCategory(tx.kind, tx.category, expenseCategories);
                       const title = tx.note.trim() || category.label;
                       const Icon = category.icon;
                       return (
@@ -528,6 +550,8 @@ export function LedgerApp() {
           </button>
         </div>
       </div>
+
+      {categoriesOpen ? <CategoryDialog onClose={() => setCategoriesOpen(false)} /> : null}
 
       {draft ? (
         <TransactionDialog

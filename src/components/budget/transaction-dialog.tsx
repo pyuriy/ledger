@@ -26,6 +26,7 @@ export function TransactionDialog({
   onSubmit: (value: NewTransaction) => void;
 }) {
   const transactions = useBudget((state) => state.transactions);
+  const expenseCategories = useBudget((state) => state.expenseCategories);
   const amountRef = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState<Kind>(initial.kind);
   const [amount, setAmount] = useState(initial.amount);
@@ -34,7 +35,7 @@ export function TransactionDialog({
   const [date, setDate] = useState(initial.date);
   const [error, setError] = useState("");
 
-  const categories = categoriesFor(kind);
+  const categories = categoriesFor(kind, expenseCategories);
   const cents = parseMoney(amount);
   const preview =
     cents != null && isISODate(date)
@@ -48,7 +49,7 @@ export function TransactionDialog({
 
   function changeKind(next: Kind) {
     setKind(next);
-    const allowed = categoriesFor(next);
+    const allowed = categoriesFor(next, expenseCategories);
     if (!allowed.some((item) => item.id === category)) setCategory("");
   }
 

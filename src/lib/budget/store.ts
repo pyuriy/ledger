@@ -1,11 +1,13 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { isISODate } from "./format";
-import type { Goal, NewTransaction, Transaction } from "./types";
+import type { Goal, NewTransaction, SavedCategory, Transaction } from "./types";
+import { DEFAULT_EXPENSE_CATEGORIES } from "./types";
 
 type BudgetState = {
   transactions: Transaction[];
   goal: Goal;
+  expenseCategories: SavedCategory[];
   hydrated: boolean;
   addTransaction: (input: NewTransaction) => void;
   updateTransaction: (id: string, input: NewTransaction) => void;
@@ -13,6 +15,8 @@ type BudgetState = {
   restoreTransaction: (tx: Transaction) => void;
   setGoal: (goal: Goal) => void;
   clearMonth: (month: string) => void;
+  addExpenseCategory: (label: string) => string | undefined;
+  removeExpenseCategory: (id: string) => string | undefined;
 };
 
 function buildSeed(now = new Date()): Transaction[] {
@@ -53,13 +57,37 @@ function buildSeed(now = new Date()): Transaction[] {
   ];
 }
 
-function clean(input: NewTransaction): NewTransaction | null {
+function categoryId(label: string, taken: Set<string>): string {
+  const base =
+    label
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "-")
+      .replace(/[^\p{L}\p{N}-]+/gu, "")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 24) || "category";
+  let id = base;
+  let n = 2;
+  while (taken.has(id)) {
+    id = `${base}-${n++}`.slice(0, 40);
+  }
+  return id;
+}
+
+function clean(input: NewTransaction, expense: SavedCategory[]): NewTransaction | null {
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0 || input.amountCents > 999999999) {
     return null;
   }
   if (!isISODate(input.date)) return null;
   if (input.kind !== "income" && input.kind !== "expense") return null;
-  return { ...input, note: input.note.trim().slice(0, 80), category: input.category || "other" };
+  const category = input.category || "other";
+  const allowed =
+    input.kind === "income"
+      ? category === "salary" || category === "freelance" || category === "other"
+      : expense.some((item) => item.id === category);
+  if (!allowed) return null;
+  return { ...input, note: input.note.trim().slice(0, 80), category };
 }
 
 export const useBudget = create<BudgetState>()(
@@ -67,9 +95,10 @@ export const useBudget = create<BudgetState>()(
     (set, get) => ({
       transactions: buildSeed(),
       goal: { name: "Emergency fund", targetCents: 280000 },
+      expenseCategories: DEFAULT_EXPENSE_CATEGORIES.map((item) => ({ ...item })),
       hydrated: false,
       addTransaction: (input) => {
-        const next = clean(input);
+        const next = clean(input, get().expenseCategories);
         if (!next) return;
         const tx: Transaction = {
           ...next,
@@ -79,7 +108,7 @@ export const useBudget = create<BudgetState>()(
         set((state) => ({ transactions: [tx, ...state.transactions] }));
       },
       updateTransaction: (id, input) => {
-        const next = clean(input);
+        const next = clean(input, get().expenseCategories);
         if (!next) return;
         set((state) => ({
           transactions: state.transactions.map((tx) => (tx.id === id ? { ...tx, ...next } : tx)),
@@ -108,6 +137,33 @@ export const useBudget = create<BudgetState>()(
           transactions: state.transactions.filter((tx) => tx.date.slice(0, 7) !== month),
         }));
       },
+      addExpenseCategory: (label) => {
+        const name = label.trim().slice(0, 40);
+        if (!name) return "Enter a category name.";
+        const current = get().expenseCategories;
+        if (current.some((item) => item.label.toLowerCase() === name.toLowerCase())) {
+          return "That category already exists.";
+        }
+        if (current.length >= 24) return "You can have up to 24 spending categories.";
+        const id = categoryId(name, new Set(current.map((item) => item.id)));
+        const next = current.map((item) => ({ ...item }));
+        const other = next.findIndex((item) => item.id === "other");
+        const row = { id, label: name };
+        if (other >= 0) next.splice(other, 0, row);
+        else next.push(row);
+        set({ expenseCategories: next });
+        return undefined;
+      },
+      removeExpenseCategory: (id) => {
+        if (id === "other") return "Other stays so entries always have a category.";
+        if (get().transactions.some((tx) => tx.kind === "expense" && tx.category === id)) {
+          return "This category still has entries.";
+        }
+        set((state) => ({
+          expenseCategories: state.expenseCategories.filter((item) => item.id !== id),
+        }));
+        return undefined;
+      },
     }),
     {
       name: "ledger-budget-v1",
@@ -115,6 +171,7 @@ export const useBudget = create<BudgetState>()(
       partialize: (state) => ({
         transactions: state.transactions,
         goal: state.goal,
+        expenseCategories: state.expenseCategories,
       }),
     },
   ),
