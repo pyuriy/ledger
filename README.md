@@ -2,7 +2,7 @@
 
 A monthly budget in Canadian dollars. The large number is what is left this month: income minus expenses. It updates as soon as you add, edit, or delete an entry.
 
-This repository is a standalone web app. You can run it in Docker, with entries kept in a Docker volume, or serve it from a Rocky Linux host. There is no account.
+This repository is a standalone web app. You can run it in Docker, with entries kept in a `data` folder you can open, or serve it from a Rocky Linux host. There is no account.
 
 ## Using Ledger
 
@@ -291,8 +291,8 @@ Then open `http://<host>:8080/`. This is a development server. It is not the ins
 | `src/lib/budget/calc.ts` | Month totals and category breakdown |
 | `src/styles.css` | Layout and colours |
 | `public/favicon.svg` | Tab icon |
-| `Dockerfile` | Builds the image and keeps `/data` as a volume |
-| `compose.yaml` | Docker Compose service on port 8080, folder `data` |
+| `Dockerfile` | Builds the image; the ledger file is `/data/ledger.json` |
+| `compose.yaml` | Docker Compose service on port 8080, bind-mounted folder `data` |
 | `server/index.mjs` | Serves the site and writes `/data/ledger.json` |
 | `server/format.mjs` | Compact JSON for the ledger file |
 | `src/lib/budget/file.ts` | Reads that file back into the page |
