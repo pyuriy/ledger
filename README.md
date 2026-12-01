@@ -2,7 +2,7 @@
 
 A monthly budget in Canadian dollars. The large number is what is left this month: income minus expenses. It updates as soon as you add, edit, or delete an entry.
 
-This repository is a standalone web app. A Rocky Linux host can build it and serve the pages with nginx. There is no database and no account.
+This repository is a standalone web app. You can serve it from Docker Desktop or from a Rocky Linux host. There is no database and no account.
 
 ## Using Ledger
 
@@ -46,11 +46,64 @@ Internet belongs under Utilities. It is not its own category.
 
 ### Where entries are saved
 
-Entries and the goal are saved in the browser that opens the site, under the storage name `ledger-budget-v1`. Nothing is sent to the Rocky host, and there is no account.
+Entries and the goal are saved in the browser that opens the site, under the storage name `ledger-budget-v1`. Nothing is sent to Docker or to the Rocky host, and there is no account.
 
-They remain after a refresh or after you close the tab. Clearing that browser's site data, or opening Ledger in another browser or on another device, starts from an empty ledger. The sample month appears again on a first visit.
+They remain after a refresh or after you close the tab. Clearing that browser's site data, or opening Ledger in another browser or on another device, starts from an empty ledger. The sample month appears again on a first visit. Removing the container does not remove entries already saved in the browser.
 
 Amounts are stored in cents so totals stay exact.
+
+## Install with Docker Desktop
+
+Same steps on Windows, macOS, and Linux. Docker Desktop must be running (the whale icon is steady, not still starting).
+
+The container only serves the pages. It listens on port 8080 on your computer, and on port 80 inside the container. The first build downloads the Node.js and nginx images, so the machine needs internet.
+
+### 1. Install Docker Desktop and Git
+
+Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it. Install Git if `git` is not already a command.
+
+On Windows, use PowerShell or Command Prompt. On Mac, use Terminal.
+
+### 2. Clone and start
+
+```bash
+git clone https://github.com/pyuriy/ledger.git
+cd ledger
+docker compose up --build -d
+```
+
+Open [http://localhost:8080](http://localhost:8080).
+
+Without Compose, the same image is:
+
+```bash
+docker build -t ledger .
+docker run -d --name ledger -p 8080:80 ledger
+```
+
+### Stop, update, and logs
+
+Stop and remove the container. Entries in the browser stay.
+
+```bash
+docker compose down
+```
+
+After a new clone or `git pull`:
+
+```bash
+git pull
+docker compose up --build -d
+```
+
+If the page does not open:
+
+```bash
+docker compose ps
+docker compose logs
+```
+
+`ledger` should be running, and port `8080` should be listed. If another program already uses 8080, change the left side of `"8080:80"` in `compose.yaml` to a free port, then run `docker compose up -d` again.
 
 ## Install on a standalone Rocky Linux host
 
@@ -178,7 +231,10 @@ Then open `http://<host>:8080/`. This is a development server. It is not the ins
 | `src/lib/budget/calc.ts` | Month totals and category breakdown |
 | `src/styles.css` | Layout and colours |
 | `public/favicon.svg` | Tab icon |
-| `install/ledger.conf` | nginx site |
+| `Dockerfile` | Builds the image |
+| `compose.yaml` | Docker Desktop service on port 8080 |
+| `install/nginx-docker.conf` | nginx inside the container |
+| `install/ledger.conf` | nginx site for Rocky Linux |
 | `install/rocky-install.sh` | Rocky Linux installer |
 
 Packages: React, Zustand (with persist), Recharts, Radix Dialog and Alert Dialog, Sonner, and Lucide icons. Display type is Fraunces. Body type is Source Sans 3. Both are loaded from Google Fonts when the browser can reach the internet.
