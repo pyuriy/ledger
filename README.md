@@ -2,7 +2,7 @@
 
 A monthly budget in Canadian dollars. The large number is what is left this month: income minus expenses. It updates as soon as you add, edit, or delete an entry.
 
-This repository is a standalone web app. You can run it in Docker, or serve it from a Rocky Linux host. There is no database and no account.
+This repository is a standalone web app. You can run it in Docker, with entries kept in a Docker volume, or serve it from a Rocky Linux host. There is no account.
 
 ## Using Ledger
 
@@ -46,30 +46,46 @@ Internet belongs under Utilities. It is not its own category.
 
 ### Where entries are saved
 
-Entries and the goal are saved in the browser that opens the site, under the storage name `ledger-budget-v1`. Nothing is sent to Docker or to the Rocky host, and there is no account.
+Entries and the goal are saved in the browser that opens the site, under the storage name `ledger-budget-v1`.
 
-They remain after a refresh or after you close the tab. Clearing that browser's site data, or opening Ledger in another browser or on another device, starts from an empty ledger. The sample month appears again on a first visit. Removing the container does not remove entries already saved in the browser.
+When Ledger is running in Docker, that browser copy is also written to `/data/ledger.json` inside the container. A volume keeps that file when the container is replaced. The next browser that opens the site loads the file from the volume. Rocky Linux hosting has no volume: entries stay in the browser only, and nothing is sent to that host.
 
-Amounts are stored in cents so totals stay exact.
+They remain after a refresh or after you close the tab. Clearing that browser's site data on a Rocky host, or opening Ledger in another browser there, starts from an empty ledger. In Docker, another browser on the same site sees the entries stored in the volume. Removing the container does not remove a named volume. Deleting the volume, or running `docker compose down -v`, does.
+
+Amounts are stored in cents so totals stay exact. Anyone who can open the Docker site can read and change the saved ledger. There is still no account.
 
 ## Run with Docker
 
-These commands work with Docker Desktop and with Docker Engine. The container only serves the pages. Your computer uses port 8080. nginx inside the container uses port 80. The first build downloads the Node.js and nginx images, so the machine needs internet.
+These commands work with Docker Desktop and with Docker Engine. The container serves the pages and writes the ledger to `/data/ledger.json`. Your computer uses port 8080. The process inside the container uses port 80. The first build downloads the Node.js image, so the machine needs internet.
+
+Mount a volume on `/data`. Without that mount, the file lives only inside the container and is deleted with it.
 
 On Docker Desktop, start the app first and wait until the whale icon is steady. On Windows, use PowerShell. On Mac or Linux, use a terminal.
 
 ### Build and run
 
+Named volume, kept by Docker until you delete it:
+
 ```bash
 git clone https://github.com/pyuriy/ledger.git
 cd ledger
 docker build -t ledger .
-docker run -d --name ledger -p 8080:80 ledger
+docker volume create ledger-data
+docker run -d --name ledger -p 8080:80 -v ledger-data:/data ledger
 ```
 
-Open [http://localhost:8080](http://localhost:8080).
+Open [http://localhost:8080](http://localhost:8080). The first visit writes the sample month into the volume. Later visits, including from another browser on this computer, read that file.
 
-The same start, using Compose:
+A folder on the host, if you want to see the file yourself:
+
+```bash
+mkdir -p data
+docker run -d --name ledger -p 8080:80 -v "$(pwd)/data:/data" ledger
+```
+
+The ledger is then `data/ledger.json` next to the clone. On Windows PowerShell, use `-v "${PWD}/data:/data"`. On a host with SELinux, add `:Z`, as in `-v "$(pwd)/data:/data:Z"`.
+
+The same start, using Compose. `compose.yaml` already mounts the named volume `ledger-data`:
 
 ```bash
 docker compose up --build -d
@@ -77,7 +93,7 @@ docker compose up --build -d
 
 ### Stop, start, and remove
 
-Stop the container without deleting it:
+Stop the container without deleting it or the volume:
 
 ```bash
 docker stop ledger
@@ -89,16 +105,34 @@ Start that same container again:
 docker start ledger
 ```
 
-Stop it and delete the container. The image stays, and entries already saved in the browser stay.
+Stop it and delete the container. The named volume stays, and so do the entries.
 
 ```bash
 docker rm -f ledger
 ```
 
-With Compose, stop and remove the container:
+Run a new container on the same data:
+
+```bash
+docker run -d --name ledger -p 8080:80 -v ledger-data:/data ledger
+```
+
+With Compose, stop and remove the container but keep the volume:
 
 ```bash
 docker compose down
+```
+
+This also deletes the volume. Entries in `ledger-data` are then gone:
+
+```bash
+docker compose down -v
+```
+
+Remove a named volume yourself only when you mean to wipe the ledger:
+
+```bash
+docker volume rm ledger-data
 ```
 
 ### Run it again after a change
@@ -107,10 +141,10 @@ docker compose down
 git pull
 docker rm -f ledger
 docker build -t ledger .
-docker run -d --name ledger -p 8080:80 ledger
+docker run -d --name ledger -p 8080:80 -v ledger-data:/data ledger
 ```
 
-Or, with Compose:
+Or, with Compose. This rebuilds the container and keeps `ledger-data`:
 
 ```bash
 git pull
@@ -124,11 +158,11 @@ docker ps
 docker logs ledger
 ```
 
-`ledger` should be listed, with `0.0.0.0:8080->80/tcp`. If another program already uses 8080, map a free port on the left. This example uses 8090:
+`ledger` should be listed, with `0.0.0.0:8080->80/tcp`. If another program already uses 8080, map a free port on the left. This example uses 8090 and the same volume:
 
 ```bash
 docker rm -f ledger
-docker run -d --name ledger -p 8090:80 ledger
+docker run -d --name ledger -p 8090:80 -v ledger-data:/data ledger
 ```
 
 Then open [http://localhost:8090](http://localhost:8090). With Compose, change the left side of `"8080:80"` in `compose.yaml` and run `docker compose up -d` again.
@@ -254,14 +288,15 @@ Then open `http://<host>:8080/`. This is a development server. It is not the ins
 | `src/components/budget/transaction-dialog.tsx` | Add and edit form |
 | `src/components/budget/spending-chart.tsx` | Spending chart |
 | `src/lib/budget/store.ts` | Entries, goal, and browser save |
+| `src/lib/budget/remote.ts` | Loads and saves the Docker ledger file |
 | `src/lib/budget/types.ts` | Categories and data shapes |
 | `src/lib/budget/format.ts` | Money and dates, in CAD |
 | `src/lib/budget/calc.ts` | Month totals and category breakdown |
 | `src/styles.css` | Layout and colours |
 | `public/favicon.svg` | Tab icon |
-| `Dockerfile` | Builds the image |
-| `compose.yaml` | Docker Compose service on port 8080 |
-| `install/nginx-docker.conf` | nginx inside the container |
+| `Dockerfile` | Builds the image and keeps `/data` as a volume |
+| `compose.yaml` | Docker Compose service on port 8080, volume `ledger-data` |
+| `server/index.mjs` | Serves the site and writes `/data/ledger.json` |
 | `install/ledger.conf` | nginx site for Rocky Linux |
 | `install/rocky-install.sh` | Rocky Linux installer |
 

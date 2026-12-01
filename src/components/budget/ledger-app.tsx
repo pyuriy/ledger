@@ -17,6 +17,7 @@ import {
   shiftMonth,
   todayISO,
 } from "@/lib/budget/format";
+import { fetchLedger, queueSave } from "@/lib/budget/remote";
 import { useBudget } from "@/lib/budget/store";
 import { findCategory } from "@/lib/budget/types";
 import type { Kind, NewTransaction, Transaction } from "@/lib/budget/types";
@@ -82,13 +83,31 @@ export function LedgerApp() {
 
   useEffect(() => {
     let alive = true;
-    void Promise.resolve(useBudget.persist.rehydrate()).finally(() => {
+    let stop: (() => void) | undefined;
+    void (async () => {
+      await useBudget.persist.rehydrate();
+      if (!alive) return;
+      const remote = await fetchLedger();
+      if (!alive) return;
+      if (remote) {
+        useBudget.setState({ transactions: remote.transactions, goal: remote.goal });
+      } else if (remote === null) {
+        const { transactions, goal } = useBudget.getState();
+        queueSave({ transactions, goal });
+      }
+      if (remote !== undefined) {
+        stop = useBudget.subscribe((state, prev) => {
+          if (state.transactions === prev.transactions && state.goal === prev.goal) return;
+          queueSave({ transactions: state.transactions, goal: state.goal });
+        });
+      }
       if (!alive) return;
       useBudget.setState({ hydrated: true });
       setMonth(currentMonth());
-    });
+    })();
     return () => {
       alive = false;
+      stop?.();
     };
   }, []);
 
