@@ -16,7 +16,7 @@ FROM node:22-bookworm-slim
 WORKDIR /app
 
 COPY --from=build /app/dist ./dist
-COPY server/index.mjs ./server/index.mjs
+COPY server ./server
 
 ENV STATIC_ROOT=/app/dist
 ENV DATA_FILE=/data/ledger.json

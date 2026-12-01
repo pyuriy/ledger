@@ -1,6 +1,7 @@
 import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, extname, join, sep } from "node:path";
+import { fromAny, toFile } from "./format.mjs";
 
 const port = Number(process.env.PORT || 80);
 const root = process.env.STATIC_ROOT || "/app/dist";
@@ -33,7 +34,7 @@ function readBody(req) {
     let size = 0;
     req.on("data", (chunk) => {
       size += chunk.length;
-      if (size > 2_000_000) {
+      if (size > 16_000_000) {
         reject(new Error("too large"));
         req.destroy();
         return;
@@ -45,41 +46,14 @@ function readBody(req) {
   });
 }
 
-function validate(payload) {
-  if (!payload || typeof payload !== "object") return null;
-  if (!Array.isArray(payload.transactions) || payload.transactions.length > 5000) return null;
-  if (!payload.goal || typeof payload.goal !== "object") return null;
-
-  const transactions = [];
-  for (const tx of payload.transactions) {
-    if (!tx || typeof tx !== "object") return null;
-    if (typeof tx.id !== "string" || tx.id.length === 0 || tx.id.length > 80) return null;
-    if (tx.kind !== "income" && tx.kind !== "expense") return null;
-    if (!Number.isInteger(tx.amountCents) || tx.amountCents <= 0 || tx.amountCents > 999_999_999) return null;
-    if (typeof tx.category !== "string" || tx.category.length > 40) return null;
-    if (typeof tx.note !== "string" || tx.note.length > 80) return null;
-    if (typeof tx.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(tx.date)) return null;
-    if (!Number.isInteger(tx.createdAt)) return null;
-    transactions.push({
-      id: tx.id,
-      kind: tx.kind,
-      amountCents: tx.amountCents,
-      category: tx.category,
-      note: tx.note,
-      date: tx.date,
-      createdAt: tx.createdAt,
-    });
-  }
-
-  const name = String(payload.goal.name ?? "").trim().slice(0, 40) || "Savings goal";
-  const targetCents = Math.round(Number(payload.goal.targetCents));
-  if (!Number.isInteger(targetCents) || targetCents <= 0 || targetCents > 999_999_999) return null;
-  return { transactions, goal: { name, targetCents } };
-}
-
 function loadLedger() {
   if (!existsSync(dataFile)) return null;
-  return validate(JSON.parse(readFileSync(dataFile, "utf8")));
+  const parsed = JSON.parse(readFileSync(dataFile, "utf8"));
+  const app = fromAny(parsed);
+  if (!app) return null;
+  const file = toFile(app);
+  if (parsed.v !== 1) saveLedger(file);
+  return file;
 }
 
 function saveLedger(data) {
@@ -128,12 +102,12 @@ const server = createServer(async (req, res) => {
         return;
       }
       if (req.method === "PUT") {
-        const data = validate(JSON.parse(await readBody(req)));
-        if (!data) {
+        const app = fromAny(JSON.parse(await readBody(req)));
+        if (!app) {
           sendJson(res, 400, { error: "invalid" });
           return;
         }
-        saveLedger(data);
+        saveLedger(toFile(app));
         sendJson(res, 200, { ok: true });
         return;
       }

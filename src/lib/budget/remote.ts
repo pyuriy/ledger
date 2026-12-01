@@ -1,9 +1,6 @@
-import type { Goal, Transaction } from "./types";
+import { fromAny, toFile, type LedgerFile } from "./file";
 
-export type LedgerFile = {
-  transactions: Transaction[];
-  goal: Goal;
-};
+export type { LedgerFile };
 
 let pending: LedgerFile | null = null;
 let writing = false;
@@ -13,9 +10,8 @@ export async function fetchLedger(): Promise<LedgerFile | null | undefined> {
     const response = await fetch("/api/ledger", { headers: { Accept: "application/json" } });
     if (response.status === 404) return null;
     if (!response.ok) return undefined;
-    const data = (await response.json()) as LedgerFile;
-    if (!data || !Array.isArray(data.transactions) || !data.goal) return undefined;
-    return data;
+    const data = fromAny(await response.json());
+    return data ?? undefined;
   } catch {
     return undefined;
   }
@@ -33,7 +29,7 @@ export function queueSave(data: LedgerFile) {
         await fetch("/api/ledger", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(next),
+          body: JSON.stringify(toFile(next)),
         });
       } catch {
         pending = pending ?? next;

@@ -50,6 +50,14 @@ Entries and the goal are saved in the browser that opens the site, under the sto
 
 When Ledger is running in Docker, that browser copy is also written to `/data/ledger.json` inside the container. A volume keeps that file when the container is replaced. The next browser that opens the site loads the file from the volume. Rocky Linux hosting has no volume: entries stay in the browser only, and nothing is sent to that host.
 
+The Docker file is still plain text, but it does not repeat a name for every field. A current file looks like this:
+
+```json
+{"v":1,"goal":["Emergency fund",280000],"items":[["seed-pay","i",384000,"salary","2026-12-01","Paycheque"]]}
+```
+
+`goal` is the name, then the target in cents. Each item is id, `i` for income or `e` for expense, amount in cents, category, then `YYYY-MM-DD`. A note is added at the end only when there is one. An older file that still says `transactions` is read and rewritten in this form the next time the site loads it. The file holds up to 50,000 entries, which is decades at 100 a month.
+
 They remain after a refresh or after you close the tab. Clearing that browser's site data on a Rocky host, or opening Ledger in another browser there, starts from an empty ledger. In Docker, another browser on the same site sees the entries stored in the volume. Removing the container does not remove a named volume. Deleting the volume, or running `docker compose down -v`, does.
 
 Amounts are stored in cents so totals stay exact. Anyone who can open the Docker site can read and change the saved ledger. There is still no account.
@@ -297,6 +305,8 @@ Then open `http://<host>:8080/`. This is a development server. It is not the ins
 | `Dockerfile` | Builds the image and keeps `/data` as a volume |
 | `compose.yaml` | Docker Compose service on port 8080, volume `ledger-data` |
 | `server/index.mjs` | Serves the site and writes `/data/ledger.json` |
+| `server/format.mjs` | Compact JSON for the ledger file |
+| `src/lib/budget/file.ts` | Reads that file back into the page |
 | `install/ledger.conf` | nginx site for Rocky Linux |
 | `install/rocky-install.sh` | Rocky Linux installer |
 
