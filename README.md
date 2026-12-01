@@ -2,7 +2,7 @@
 
 A monthly budget in Canadian dollars. The large number is what is left this month: income minus expenses. It updates as soon as you add, edit, or delete an entry.
 
-This repository is a standalone web app. You can serve it from Docker Desktop or from a Rocky Linux host. There is no database and no account.
+This repository is a standalone web app. You can run it in Docker, or serve it from a Rocky Linux host. There is no database and no account.
 
 ## Using Ledger
 
@@ -52,58 +52,86 @@ They remain after a refresh or after you close the tab. Clearing that browser's 
 
 Amounts are stored in cents so totals stay exact.
 
-## Install with Docker Desktop
+## Run with Docker
 
-Same steps on Windows, macOS, and Linux. Docker Desktop must be running (the whale icon is steady, not still starting).
+These commands work with Docker Desktop and with Docker Engine. The container only serves the pages. Your computer uses port 8080. nginx inside the container uses port 80. The first build downloads the Node.js and nginx images, so the machine needs internet.
 
-The container only serves the pages. It listens on port 8080 on your computer, and on port 80 inside the container. The first build downloads the Node.js and nginx images, so the machine needs internet.
+On Docker Desktop, start the app first and wait until the whale icon is steady. On Windows, use PowerShell. On Mac or Linux, use a terminal.
 
-### 1. Install Docker Desktop and Git
-
-Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it. Install Git if `git` is not already a command.
-
-On Windows, use PowerShell or Command Prompt. On Mac, use Terminal.
-
-### 2. Clone and start
+### Build and run
 
 ```bash
 git clone https://github.com/pyuriy/ledger.git
 cd ledger
-docker compose up --build -d
-```
-
-Open [http://localhost:8080](http://localhost:8080).
-
-Without Compose, the same image is:
-
-```bash
 docker build -t ledger .
 docker run -d --name ledger -p 8080:80 ledger
 ```
 
-### Stop, update, and logs
+Open [http://localhost:8080](http://localhost:8080).
 
-Stop and remove the container. Entries in the browser stay.
+The same start, using Compose:
+
+```bash
+docker compose up --build -d
+```
+
+### Stop, start, and remove
+
+Stop the container without deleting it:
+
+```bash
+docker stop ledger
+```
+
+Start that same container again:
+
+```bash
+docker start ledger
+```
+
+Stop it and delete the container. The image stays, and entries already saved in the browser stay.
+
+```bash
+docker rm -f ledger
+```
+
+With Compose, stop and remove the container:
 
 ```bash
 docker compose down
 ```
 
-After a new clone or `git pull`:
+### Run it again after a change
+
+```bash
+git pull
+docker rm -f ledger
+docker build -t ledger .
+docker run -d --name ledger -p 8080:80 ledger
+```
+
+Or, with Compose:
 
 ```bash
 git pull
 docker compose up --build -d
 ```
 
-If the page does not open:
+### If the page does not open
 
 ```bash
-docker compose ps
-docker compose logs
+docker ps
+docker logs ledger
 ```
 
-`ledger` should be running, and port `8080` should be listed. If another program already uses 8080, change the left side of `"8080:80"` in `compose.yaml` to a free port, then run `docker compose up -d` again.
+`ledger` should be listed, with `0.0.0.0:8080->80/tcp`. If another program already uses 8080, map a free port on the left. This example uses 8090:
+
+```bash
+docker rm -f ledger
+docker run -d --name ledger -p 8090:80 ledger
+```
+
+Then open [http://localhost:8090](http://localhost:8090). With Compose, change the left side of `"8080:80"` in `compose.yaml` and run `docker compose up -d` again.
 
 ## Install on a standalone Rocky Linux host
 
@@ -232,7 +260,7 @@ Then open `http://<host>:8080/`. This is a development server. It is not the ins
 | `src/styles.css` | Layout and colours |
 | `public/favicon.svg` | Tab icon |
 | `Dockerfile` | Builds the image |
-| `compose.yaml` | Docker Desktop service on port 8080 |
+| `compose.yaml` | Docker Compose service on port 8080 |
 | `install/nginx-docker.conf` | nginx inside the container |
 | `install/ledger.conf` | nginx site for Rocky Linux |
 | `install/rocky-install.sh` | Rocky Linux installer |
