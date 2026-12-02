@@ -276,8 +276,11 @@ Then open `http://<host>:8080/`. This is a development server. It is not the ins
 
 ## What is in this repository
 
+How the source fits together is in [EXPLAINED.md](EXPLAINED.md).
+
 | Path | What it does |
 | --- | --- |
+| `EXPLAINED.md` | How the code works |
 | `src/main.tsx` | Starts the page |
 | `src/components/budget/ledger-app.tsx` | Balance, month switcher, goal, chart, entry list |
 | `src/components/budget/transaction-dialog.tsx` | Add and edit form |
