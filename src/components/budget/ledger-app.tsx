@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast, Toaster } from "sonner";
@@ -18,6 +18,8 @@ import {
   shiftMonth,
   todayISO,
 } from "@/lib/budget/format";
+import { csvToTransactions, transactionsToCsv } from "@/lib/budget/csv";
+import type { CsvTransaction } from "@/lib/budget/csv";
 import { fetchLedger, queueSave } from "@/lib/budget/remote";
 import { useBudget } from "@/lib/budget/store";
 import { findCategory } from "@/lib/budget/types";
@@ -73,6 +75,7 @@ export function LedgerApp() {
   const setGoal = useBudget((state) => state.setGoal);
   const clearMonth = useBudget((state) => state.clearMonth);
   const expenseCategories = useBudget((state) => state.expenseCategories);
+  const importRows = useBudget((state) => state.importRows);
 
   const [month, setMonth] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
@@ -80,6 +83,7 @@ export function LedgerApp() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [editingGoal, setEditingGoal] = useState(false);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [pendingImport, setPendingImport] = useState<{ rows: CsvTransaction[]; errors: string[] } | null>(null);
   const [goalName, setGoalName] = useState(goal.name);
   const [goalAmount, setGoalAmount] = useState(centsToInput(goal.targetCents));
   const [goalError, setGoalError] = useState("");
@@ -144,6 +148,48 @@ export function LedgerApp() {
     goal.targetCents > 0
       ? Math.round(Math.min(100, Math.max(0, (remaining / goal.targetCents) * 100)))
       : 0;
+
+  function exportCsv() {
+    const csv = transactionsToCsv(
+      transactions.map((tx) => ({
+        date: tx.date,
+        kind: tx.kind,
+        amountCents: tx.amountCents,
+        category: findCategory(tx.kind, tx.category, expenseCategories).label,
+        note: tx.note,
+        createdAt: tx.createdAt,
+      })),
+    );
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `ledger-${todayISO()}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function onImportFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const parsed = csvToTransactions(await file.text());
+    if (parsed.rows.length === 0) {
+      toast(parsed.errors[0] ?? "No entries found in that file.");
+      return;
+    }
+    setPendingImport(parsed);
+  }
+
+  function confirmImport() {
+    if (!pendingImport) return;
+    const result = importRows(pendingImport.rows);
+    const latest = pendingImport.rows.map((row) => row.date).sort().at(-1);
+    setPendingImport(null);
+    if (latest) setMonth(latest.slice(0, 7));
+    const skipped = result.skipped > 0 ? ` ${result.skipped} not added.` : "";
+    toast(`Imported ${result.added}.${skipped}`);
+  }
 
   if (!hydrated || !month) return <Skeleton />;
 
@@ -438,7 +484,21 @@ export function LedgerApp() {
             <h2 id="entries-heading" className="text-lg font-semibold">
               Entries
             </h2>
-            <p className="text-sm text-muted">{filtered.length}</p>
+            <div className="flex items-center gap-3">
+              <button type="button" className="link-btn text-sm text-ink" onClick={exportCsv}>
+                Export
+              </button>
+              <label className="link-btn text-sm text-ink">
+                Import
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="sr-only"
+                  onChange={(event) => void onImportFile(event)}
+                />
+              </label>
+              <p className="text-sm text-muted">{filtered.length}</p>
+            </div>
           </div>
           <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filter entries">
             {(
@@ -552,6 +612,27 @@ export function LedgerApp() {
       </div>
 
       {categoriesOpen ? <CategoryDialog onClose={() => setCategoriesOpen(false)} /> : null}
+
+      <AlertDialog.Root open={pendingImport != null} onOpenChange={(open) => { if (!open) setPendingImport(null); }}>
+        <AlertDialog.Portal>
+          <AlertDialog.Overlay className="overlay" />
+          <AlertDialog.Content className="sheet sheet-center">
+            <AlertDialog.Title className="font-display text-2xl font-medium">
+              Import {pendingImport?.rows.length ?? 0} {pendingImport?.rows.length === 1 ? "entry" : "entries"}?
+            </AlertDialog.Title>
+            <AlertDialog.Description className="mt-2 text-sm text-pretty text-muted">
+              These are added to the ledger. A row that matches an entry already here is not added again.
+              {pendingImport?.errors[0] ? ` ${pendingImport.errors[0]}` : ""}
+            </AlertDialog.Description>
+            <div className="mt-5 flex gap-2">
+              <AlertDialog.Cancel className="btn btn-ghost flex-1">Cancel</AlertDialog.Cancel>
+              <AlertDialog.Action className="btn btn-pine flex-1" onClick={confirmImport}>
+                Import
+              </AlertDialog.Action>
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
 
       {draft ? (
         <TransactionDialog

@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { isISODate } from "./format";
+import { DEFAULT_EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "./types";
 import type { Goal, NewTransaction, SavedCategory, Transaction } from "./types";
-import { DEFAULT_EXPENSE_CATEGORIES } from "./types";
+import type { CsvTransaction } from "./csv";
 
 type BudgetState = {
   transactions: Transaction[];
@@ -17,6 +18,7 @@ type BudgetState = {
   clearMonth: (month: string) => void;
   addExpenseCategory: (label: string) => string | undefined;
   removeExpenseCategory: (id: string) => string | undefined;
+  importRows: (rows: CsvTransaction[]) => { added: number; skipped: number };
 };
 
 function buildSeed(now = new Date()): Transaction[] {
@@ -73,6 +75,13 @@ function categoryId(label: string, taken: Set<string>): string {
     id = `${base}-${n++}`.slice(0, 40);
   }
   return id;
+}
+
+function matchCategory(kind: Transaction["kind"], raw: string, expense: SavedCategory[]): string | null {
+  const value = raw.trim().toLowerCase();
+  const list = kind === "income" ? INCOME_CATEGORIES : expense;
+  const found = list.find((item) => item.id === value || item.label.toLowerCase() === value);
+  return found?.id ?? null;
 }
 
 function clean(input: NewTransaction, expense: SavedCategory[]): NewTransaction | null {
@@ -163,6 +172,60 @@ export const useBudget = create<BudgetState>()(
           expenseCategories: state.expenseCategories.filter((item) => item.id !== id),
         }));
         return undefined;
+      },
+      importRows: (rows) => {
+        let categories = get().expenseCategories.map((item) => ({ ...item }));
+        const seen = new Set(
+          get().transactions.map((tx) =>
+            [tx.kind, tx.amountCents, tx.category, tx.note.trim().toLowerCase(), tx.date].join("\u0000"),
+          ),
+        );
+        const created: Transaction[] = [];
+        let skipped = 0;
+        const now = Date.now();
+        rows.forEach((row, index) => {
+          const note = row.note.trim().slice(0, 80);
+          let category = matchCategory(row.kind, row.category, categories);
+          if (!category && row.kind === "expense") {
+            const name = row.category.trim().slice(0, 40) || "Other";
+            if (categories.length >= 24) {
+              category = "other";
+            } else {
+              const id = categoryId(name, new Set(categories.map((item) => item.id)));
+              const other = categories.findIndex((item) => item.id === "other");
+              const next = { id, label: name };
+              if (other >= 0) categories.splice(other, 0, next);
+              else categories.push(next);
+              category = id;
+            }
+          }
+          if (!category) {
+            skipped += 1;
+            return;
+          }
+          const key = [row.kind, row.amountCents, category, note.toLowerCase(), row.date].join("\u0000");
+          if (seen.has(key)) {
+            skipped += 1;
+            return;
+          }
+          seen.add(key);
+          created.push({
+            id: crypto.randomUUID(),
+            kind: row.kind,
+            amountCents: row.amountCents,
+            category,
+            note,
+            date: row.date,
+            createdAt: now + index,
+          });
+        });
+        if (created.length > 0) {
+          set({
+            expenseCategories: categories,
+            transactions: [...created.reverse(), ...get().transactions],
+          });
+        }
+        return { added: created.length, skipped };
       },
     }),
     {

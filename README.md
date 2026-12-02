@@ -24,6 +24,7 @@ Use the arrows beside the month name. Only the month you are looking at is count
 - Enter an amount in dollars (for example `12.50`), pick a category, add an optional note, and set the date. The form shows what the remaining balance would become before you save.
 - In **Entries**, the pencil edits a row and the trash icon deletes it. A short notice lets you undo a delete. **Clear this month** removes every entry in the month you are viewing and cannot be undone. Other months stay.
 - Filter the list with **All**, **Income**, or **Expenses**. Rows are grouped by date.
+- **Export** downloads every entry, in every month, as a CSV file. **Import** adds rows from a CSV file. A row that matches an entry already here is skipped. The first row must be `date,type,amount,category,note`. `type` is `income` or `expense`. `amount` is dollars, such as `12.50`. `category` is the name, such as `Groceries`. A spending category that is not already in the list is added.
 
 ### Spending chart
 
@@ -286,6 +287,7 @@ Then open `http://<host>:8080/`. This is a development server. It is not the ins
 | `src/lib/budget/types.ts` | Categories and data shapes |
 | `src/lib/budget/format.ts` | Money and dates, in CAD |
 | `src/lib/budget/calc.ts` | Month totals and category breakdown |
+| `src/lib/budget/csv.ts` | Export and import of entries as CSV |
 | `src/styles.css` | Layout and colours |
 | `public/favicon.svg` | Tab icon |
 | `Dockerfile` | Builds the image; the ledger file is `/data/ledger.json` |
